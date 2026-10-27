@@ -1,0 +1,10 @@
+{
+  "name": "soil-heatmap-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Streams GNSS sensor logs and renders a live soil-level heatmap",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=18" }
+}
