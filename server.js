@@ -1,6 +1,7 @@
 // Streams GNSS sensor logs (NMEA $GPGGA) to the browser over Server-Sent Events.
 // Usage: node server.js [--port 3000] [--data ./data]
 // Stream URL: /stream?file=8.csv&speed=5&mode=replay|tail
+// Field boundary: /field?file=8.csv -> data/8.field.json (or data/field.json)
 
 const http = require('http');
 const fs = require('fs');
@@ -145,10 +146,18 @@ http
 
     if (url.pathname === '/files') {
       const files = fs.existsSync(DATA_DIR)
-        ? fs.readdirSync(DATA_DIR).filter((f) => !f.startsWith('.'))
+        ? fs.readdirSync(DATA_DIR).filter((f) => !f.startsWith('.') && !f.endsWith('.json'))
         : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(files));
+    }
+
+    // Predefined field boundary for a log: data/<name>.field.json, else data/field.json.
+    if (url.pathname === '/field') {
+      const base = path.parse(url.searchParams.get('file') || '').name;
+      const file = resolveDataFile(`${base}.field.json`) || resolveDataFile('field.json');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(file ? fs.readFileSync(file) : 'null');
     }
 
     const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);

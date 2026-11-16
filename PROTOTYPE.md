@@ -1,8 +1,12 @@
 # Soil Level Heatmap: Prototype Overview
 
 This prototype reads the GPS sensor log from the field machine as a live stream
-and draws a colour map of the soil level while the machine drives. Green areas
-are lower than average (less soil) and red areas are higher (more soil).
+and colours the whole field by how high or low the soil is compared with the
+field's average level. It covers the ground the machine drove over and
+estimates the parts it hasn't reached yet.
+
+**Version 2.** Updated after your feedback of 30/10/2026; section 2 shows how
+each point was handled.
 
 ---
 
@@ -10,120 +14,138 @@ are lower than average (less soil) and red areas are higher (more soil).
 
 | Element | Meaning |
 |---|---|
-| **White dot** | The machine (GPS antenna) right now. |
-| **Thin dark line** | The path the machine has driven. Every point on it is a height measurement. |
-| **Coloured area** | The soil level, built from those measurements. It grows as the machine drives. |
-| **Blank area** | Ground the machine hasn't driven over yet, so its level is unknown. The map doesn't guess here. |
-| **Side panel** | GPS quality, satellites, current height, height range, area covered, distance driven. |
-| **Hover** | Shows the height at that spot and how far it is above or below the reference, in cm. |
+| **White outline** | The field boundary, defined before the run (see 2.1). |
+| **White dot** | The machine right now. |
+| **Thin dark line** | The path driven. It breaks where data was missing. |
+| **Solid colour** | **Measured:** the machine drove over this spot. |
+| **Faded colour** | **Estimated:** no reading here. The value comes from the nearest readings, and the further away they are, the fainter it gets. |
+| **▲ / ▼** | The **highest** and **deepest** measured points, with their height in cm above or below the reference. |
+| **Legend %** | How much of the field falls in each colour band. |
+| **Hover** | Height at that spot, cm above or below the reference, its band, and whether it was measured or estimated. |
 
-### Colour scale
+### Colour bands (relative to the reference level)
 
-```
- green ──── light green ──── yellow ──── orange ──── red
- less soil                  reference                more soil
- (low, needs filling)       (field average)          (high, needs cutting)
-```
+| Colour | Meaning | Default range |
+|---|---|---|
+| Dark red | High | +12 cm and above (up to +25 and beyond) |
+| Amber | Slightly high | +5 to +12 cm |
+| Green | Level, at the centre reading | −5 to +5 cm |
+| Light blue | Slightly low | −12 to −5 cm |
+| Dark blue | Low | −12 cm and below (down to −25 and beyond) |
 
-By default the reference is the **average height of the field**. You can also
-type in a **target level** to see how far each spot is from that target.
+The **reference level** is the green centre. By default it is the field
+average, **Σh / n** (the sum of all heights divided by their count). It can be
+switched to the **median**, or to a **manual** target height.
 
-### How the dot moves
-
-- **Dot moving:** the machine is driving and measuring new ground, and the map grows along its path.
-- **Dot still:** the machine is stopped and keeps measuring the same spot, so nothing new is added.
-- The dot's path shows how much of the field has been covered so far.
-
----
-
-## 2. How it works
-
-```
- Sensor log file  ──►  Server reads it line by line  ──►  Browser
- (GPS sentences)       and pushes each GPS reading         builds the map live
-```
-
-1. **Read.** The machine's log contains standard GPS messages. Each `$GPGGA`
-   line gives a time, position (latitude/longitude) and height. Other line
-   types are skipped for now.
-2. **Stream.** The server sends each reading to the browser as it is read.
-   There are two modes:
-   - **Replay:** plays a recorded file back at its real speed (10 readings per
-     second) or faster (5×, 20×, max).
-   - **Live:** follows a file the machine is still writing, so the map updates
-     in real time in the field.
-3. **Map.** The field is split into small squares (0.5 m by default, adjustable).
-   Each square takes the average height of the readings inside it. Gaps
-   between nearby squares are smoothly filled in. Areas far from any reading
-   stay blank.
-4. **Colour.** Each square is coloured by how much higher or lower it is than
-   the reference.
+Both band limits can be changed in the side panel (green width ±5 cm, outer
+limit ±12 cm), and the map updates instantly.
 
 ---
 
-## 3. What the sample data shows
+## 2. How your feedback was handled
 
-### `8.csv`: a real survey pass
+### 2.1 Field boundary is predefined; machine movement can be anything
+
+- The field outline is loaded **before** the run starts, and the map always
+  covers that whole area, whatever path the machine takes.
+- For the demo we drew an **example boundary** around the sample run, with
+  extra room on the east side to show the estimation working. It needs to be
+  replaced with the real field corners.
+- If no boundary is supplied, the prototype draws a dashed rectangle around
+  the data as a fallback.
+
+### 2.2 Estimating values where there is no data
+
+Some ground has no readings, either because the machine hasn't driven there
+or because the device couldn't be read. The prototype estimates those spots
+with **Inverse Distance Weighting (IDW)**:
+
+> The height at an unmeasured spot is the average of the **8 nearest
+> readings**. Each reading counts more the closer it is (weight = 1 / distance²).
+
+Why IDW for now:
+- It's simple, fast and predictable, so the map can update live as data
+  streams in.
+- It never invents values higher or lower than anything actually measured.
+- It's widely used in precision agriculture and surveying.
+
+Safeguards:
+- **Measured cells always show the real reading.** Estimation only fills
+  gaps, so it never smooths away a real high or low point.
+- Estimated areas are **faded** by distance from the nearest reading, so
+  nobody mistakes a guess for a measurement. Hovering shows the exact
+  distance. Fading can be turned off.
+- The side panel shows the share of the field that was **measured**. In the
+  sample, about 13% of the field was driven over and the rest is estimated.
+
+**Recommended next step: Kriging.** This is the standard method in soil
+science. It learns from the data how quickly the ground level changes with
+distance, and it also gives an **uncertainty value** for every estimated spot,
+for example "−8 cm ± 3 cm". It needs more computing, so it suits the final
+map after a run rather than the live view.
+
+### 2.3 Data may not arrive continuously or evenly
+
+- The map is built from **where** readings were taken, not when, so pauses
+  and uneven rates don't break it.
+- A gap of more than 1 second between readings is counted, shown in the side
+  panel, and the path line isn't drawn across it.
+- If no data arrives for 2 seconds, a red **"No data for X s"** banner appears.
+  The map stays on its last known state and continues when data returns.
+- Low-quality GPS readings are rejected by default, and only **RTK fixed**
+  readings are used. Rejected readings are counted. This can be relaxed in
+  the settings.
+
+### 2.4 Colour scheme: green = centre, blue = low, red = high
+
+Implemented with the five bands above.
+
+---
+
+## 3. What the sample data shows (`8.csv`)
 
 | | |
 |---|---|
-| Duration | ~1.5 minutes (07:45:58 – 07:47:35 UTC) |
-| Area covered | ~12 m × 12 m |
-| Height range | −10.10 m to −9.69 m, a **~40 cm** difference across the area |
-| GPS quality | RTK fixed (highest precision), 23–31 satellites |
+| Duration | ~1.5 minutes (07:45:58 – 07:47:35 UTC), 976 readings |
+| Example field | ~275 m², of which ~13% was driven over |
+| Reference (mean) | −9.856 m |
+| Highest point | **+16.2 cm** (dark red) |
+| Deepest point | **−24.4 cm** (dark blue) |
+| Field share | 23% amber, 55% green, 16% light blue, 5% dark blue, <1% dark red |
 
-The machine drives repeated loops over the area. This gives a clear heatmap
-with distinct high and low zones.
+**Accuracy:** the GPS works in RTK fixed mode, accurate to roughly **2 cm
+horizontally and 3–5 cm vertically**. The default green band of ±5 cm
+therefore also absorbs GPS noise. Anything inside it is effectively level.
 
-### `sensor_data.txt`: machine coming to a stop
-
-| | |
-|---|---|
-| Duration | ~5 seconds (09:01:31 – 09:01:37 UTC) |
-| Movement | ~27 cm north-west, then stopped |
-| Height range | −7.34 m to −7.27 m |
-
-The machine was creeping to a halt. It measured essentially one spot, so this
-file **can't produce a heatmap** by itself. It looks like a short excerpt.
-**A longer recording would help.**
-
-### How accurate is it?
-
-- The GPS runs in **RTK fixed** mode, accurate to roughly **2 cm horizontally
-  and 3–5 cm vertically**. The correction base station is about 12.6 km away.
-- While the machine stood still, the height reading moved by about 5 cm.
-  Differences **under ~5 cm** should therefore be treated as noise.
-- The ~40 cm variation in `8.csv` is about 10 times larger than that, so it
-  reflects **real differences in the ground**.
+`sensor_data.txt` is only 5 seconds of the machine coming to a stop, so it
+shows as a single small green patch.
 
 ---
 
 ## 4. Questions for you
 
-1. **Where is the GPS antenna mounted?** If it's fixed to the machine body, its
-   height follows the ground. If it's on a blade or leveller that moves up and
-   down, the readings show blade position, not soil level.
-2. **Why do the two files differ by ~2.5 m in height?** They were recorded only
-   about 1.5 m apart, but `sensor_data.txt` reads ~−7.3 m and `8.csv` reads
-   ~−9.8 m. Was the antenna mounted at a different height, or was a different
-   machine or setup used? We need to know before combining sessions in one map.
-3. **Is there a target level?** If there's a design height for the field, we
-   can colour the map as "cut X cm / fill Y cm" against it.
-4. **What is the `$$$$,06,D_248,…` line?** It comes from another device on the
-   machine. If it's a soil sensor reading, that may be the value to map
-   instead of GPS height.
-5. **Which coordinate system do the `$PTNL,PJK` lines use?** Their coordinates
-   don't match plain metres, so we need to know the grid or projection.
-6. **How will live data reach us?** For example a file on a laptop in the
-   cabin, a serial/USB connection, a network stream, or upload after each run.
+1. **Green band width.** Your sketch shows green around 0, but not exactly
+   where amber and light blue start. We used **±5 cm**, matching the GPS
+   accuracy. Is that right?
+2. **Mean or median?** The note says both "median" and Σh / n. Both are
+   available; which should be the default?
+3. **Field boundary format.** How will the field outline be provided? For
+   example corner coordinates, a KML/shapefile, or drawn on a map in the app.
+4. **Antenna mounting.** Is the GPS antenna fixed to the machine, or on a
+   blade or leveller that moves up and down?
+5. **The `$$$$,06,D_248,…` line.** Which device sends it? If it's a soil
+   sensor, it may be the value to map instead of GPS height.
+6. **Live data connection.** How will data reach the system in the field? For
+   example a file, a serial/USB connection, a network stream, or upload after
+   each run.
 
 ---
 
 ## 5. Possible next steps
 
-- Ignore height changes under ~5 cm so noise doesn't show as colour.
-- Show the volume of soil to cut or fill against a target level.
-- Lay the heatmap over a satellite map of the field.
-- Merge several runs or days into one field map.
-- Connect directly to the machine's live data feed.
-- Export the map as an image, PDF or GIS file.
+- Kriging estimation with an uncertainty map (see 2.2).
+- Cut/fill **volumes** in m³ against a target level.
+- Satellite map underneath the heatmap.
+- Draw or import the field boundary in the app.
+- Merge multiple runs or days into one field map.
+- Export as image, PDF or GIS file.

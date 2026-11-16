@@ -1,0 +1,22 @@
+{
+  "name": "Example field (8.csv)",
+  "note": "Example boundary drawn around the sample run with extra margin on the east side. Replace with the real field corners.",
+  "boundary": [
+    [
+      22.52794805,
+      72.9194648
+    ],
+    [
+      22.52808453,
+      72.9194648
+    ],
+    [
+      22.52808453,
+      72.91964076
+    ],
+    [
+      22.52794805,
+      72.91964076
+    ]
+  ]
+}
