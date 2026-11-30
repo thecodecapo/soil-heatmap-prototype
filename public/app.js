@@ -41,7 +41,7 @@ const PATTERNS = {
 
 // Display settings, changed from the panel.
 const ui = {
-  mode: 'replay', speed: 20, base: 'sat', display: 'smooth', refMode: 'mean', manualOffCm: 0,
+  mode: 'replay', speed: 20, base: 'sat', display: 'bands', refMode: 'mean', manualOffCm: 0,
   band: 5, outer: 12, opacity: 88, fade: true, showPath: true, rtk: true,
 };
 

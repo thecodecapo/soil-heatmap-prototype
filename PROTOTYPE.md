@@ -70,8 +70,10 @@ heatmap on a satellite map**. Blue is low, green is level and red is high.
  low (fill)                level                high (cut)
 ```
 
-- **Smooth gradient** (default) blends the colours like a weather map.
-- **Colour bands** shows the five distinct bands from your earlier note.
+- **Colour bands** (default) shows the five distinct bands from your earlier
+  note, so each area's level can be read at a glance.
+- **Smooth gradient** blends the colours like a weather map. It's useful for
+  seeing gradual slopes.
 - The green band (±5 cm) and the outer limit (±12 cm) can be changed live.
 - The reference level is the field **mean (Σh / n)**, the **median**, or a
   **manual** target height.
