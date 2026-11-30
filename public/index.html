@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Soil Heatmap</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -20,8 +21,10 @@
       <label>Speed
         <select id="speed">
           <option value="1">1×</option>
-          <option value="5" selected>5×</option>
-          <option value="20">20×</option>
+          <option value="5">5×</option>
+          <option value="20" selected>20×</option>
+          <option value="50">50×</option>
+          <option value="100">100×</option>
           <option value="0">Max</option>
         </select>
       </label>
@@ -32,7 +35,7 @@
 
   <main>
     <div class="map">
-      <canvas id="canvas"></canvas>
+      <div id="map"></div>
       <div id="tooltip" hidden></div>
       <div id="signal" hidden></div>
       <div id="empty">Pick a file and press Start to stream sensor data.</div>
@@ -40,15 +43,31 @@
 
     <aside>
       <section>
-        <h2>Legend <span class="muted">· share of field</span></h2>
+        <h2>Soil level vs reference</h2>
+        <div id="gradient" class="gradient"></div>
+        <div id="ticks" class="ticks"></div>
         <ul id="legend" class="legend"></ul>
-        <p class="muted note">Solid = measured. Faded = estimated from nearby readings.<br />
+        <p class="muted note">Strong colour = measured. Faded = estimated from nearby readings.<br />
           ▲ highest point · ▼ deepest point</p>
       </section>
 
       <section>
         <h2>Map settings</h2>
         <div class="settings">
+          <label>Display
+            <select id="style">
+              <option value="smooth">Smooth gradient</option>
+              <option value="bands">Colour bands</option>
+            </select>
+          </label>
+          <label>Base map
+            <select id="basemap">
+              <option value="satellite">Satellite</option>
+              <option value="streets">Streets</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label>Heatmap opacity <input id="opacity" type="range" min="0.2" max="1" step="0.05" value="0.85" /></label>
           <label>Reference level
             <select id="ref-mode">
               <option value="mean">Mean (Σh / n)</option>
@@ -60,10 +79,19 @@
             <input id="ref" type="number" step="0.01" />
           </label>
           <label>Green band ± (cm) <input id="band-green" type="number" value="5" min="1" max="24" step="1" /></label>
-          <label>Amber / light blue up to ± (cm) <input id="band-outer" type="number" value="12" min="2" max="25" step="1" /></label>
-          <label>Grid cell (m) <input id="cell" type="number" value="0.5" min="0.1" max="5" step="0.1" /></label>
+          <label>Amber / light blue up to ± (cm) <input id="band-outer" type="number" value="12" min="2" max="24" step="1" /></label>
+          <label>Grid cell
+            <select id="cell">
+              <option value="auto" selected>Auto</option>
+              <option value="0.25">0.25 m</option>
+              <option value="0.5">0.5 m</option>
+              <option value="1">1 m</option>
+              <option value="2">2 m</option>
+            </select>
+          </label>
           <label class="check"><input id="rtk-only" type="checkbox" checked /> RTK fixed readings only</label>
           <label class="check"><input id="fade" type="checkbox" checked /> Fade estimated areas</label>
+          <label class="check"><input id="show-track" type="checkbox" checked /> Show machine path</label>
         </div>
       </section>
 
@@ -90,12 +118,14 @@
           <dt>GNSS time</dt><dd id="s-time">–</dd>
           <dt>Fix quality</dt><dd id="s-quality">–</dd>
           <dt>Satellites / HDOP</dt><dd id="s-sats">–</dd>
+          <dt>Speed</dt><dd id="s-speed">–</dd>
           <dt>Current height</dt><dd id="s-height">–</dd>
         </dl>
       </section>
     </aside>
   </main>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
