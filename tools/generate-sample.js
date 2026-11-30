@@ -3,14 +3,15 @@
 //   serpentine  back-and-forth lanes joined by U-turns   (∪∪∪)
 //   zigzag      diagonal legs sweeping across the field   (VVV)
 //   z-pattern   straight passes with diagonal returns     (Z / ≡)
-// Same terrain for all three, so the patterns can be compared.
+// Same terrain for all three, so the patterns can be compared. Output is one
+// data source folder: <outDir>/<pattern>.nmea plus a shared field.json.
 //
-// Usage: node tools/generate-sample.js [outDir]   (default: ./data)
+// Usage: node tools/generate-sample.js [outDir]   (default: ./data/field-a)
 
 const fs = require('fs');
 const path = require('path');
 
-const OUT = path.resolve(process.argv[2] || path.join(__dirname, '..', 'data'));
+const OUT = path.resolve(process.argv[2] || path.join(__dirname, '..', 'data', 'field-a'));
 
 // Field: 196 m x 134 m (2.6 ha) laid over a block of real farmland near
 // Anand, Gujarat, so the satellite base map shows fields underneath.
@@ -188,19 +189,18 @@ function generate(name, waypoints, seed) {
   });
 
   fs.writeFileSync(path.join(OUT, `${name}.nmea`), lines.join('\n') + '\n');
-
-  const corners = [[0, 0], [0, FIELD_H], [FIELD_W, FIELD_H], [FIELD_W, 0]].map(([x, y]) => {
-    const { lat, lon } = toLatLon(x, y);
-    return [+lat.toFixed(8), +lon.toFixed(8)];
-  });
-  fs.writeFileSync(
-    path.join(OUT, `${name}.field.json`),
-    JSON.stringify({ name: `Field A (simulated, ${FIELD_W} × ${FIELD_H} m)`, boundary: corners }, null, 2) + '\n'
-  );
   console.log(`${name}.nmea: ${lines.length} readings, ${(samples.length / HZ / 60).toFixed(1)} min of driving`);
 }
 
 fs.mkdirSync(OUT, { recursive: true });
-generate('fieldA-serpentine', serpentine(), 11);
-generate('fieldA-zigzag', zigzag(), 22);
-generate('fieldA-z-pattern', zPattern(), 33);
+const corners = [[0, 0], [0, FIELD_H], [FIELD_W, FIELD_H], [FIELD_W, 0]].map(([x, y]) => {
+  const { lat, lon } = toLatLon(x, y);
+  return [+lat.toFixed(8), +lon.toFixed(8)];
+});
+fs.writeFileSync(
+  path.join(OUT, 'field.json'),
+  JSON.stringify({ name: `Field A (simulated, ${FIELD_W} × ${FIELD_H} m)`, boundary: corners }, null, 2) + '\n'
+);
+generate('serpentine', serpentine(), 11);
+generate('zigzag', zigzag(), 22);
+generate('z-pattern', zPattern(), 33);

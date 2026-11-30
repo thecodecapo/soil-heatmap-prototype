@@ -8,20 +8,21 @@ heatmap of soil height over a predefined field on a satellite base map. See
 
     npm start            # http://localhost:3000
 
-Pick a log in the UI and press **Start**.
+Pick a **data source** (and, for simulated sources, a **movement pattern**),
+then press **Start**. Changing either replays straight away.
 
 - **Replay** plays the file back at its recorded timing (1× – 100×, max).
 - **Live (tail file)** follows a file that is still being written, like `tail -f`.
 
-Shareable link that starts on its own: `/?file=fieldA-serpentine.nmea&speed=50&autostart`
+Shareable link that starts on its own: `/?source=field-a&pattern=zigzag&speed=50&autostart`
 
 ## Data
 
 | File | What it is |
 |---|---|
-| `data/8.csv`, `data/sensor_data.txt` | Real recordings from the client |
-| `data/fieldA-*.nmea` | Simulated runs: serpentine, zigzag, Z-pattern over one field |
-| `data/<name>.field.json` | Field boundary for `<name>.*` (fallback: `data/field.json`) |
+| `data/8.csv`, `data/sensor_data.txt` | Real recordings. Each single file in `data/` is a source. |
+| `data/field-a/` | Simulated source. Each log in a folder is a movement pattern (`serpentine`, `zigzag`, `z-pattern`). |
+| `field.json` / `<name>.field.json` | Field boundary, looked up next to the log, then `data/field.json` |
 
 Regenerate the simulated runs (deterministic):
 

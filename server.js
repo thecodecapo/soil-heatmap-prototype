@@ -1,7 +1,8 @@
 // Streams GNSS sensor logs (NMEA $GPGGA) to the browser over Server-Sent Events.
 // Usage: node server.js [--port 3000] [--data ./data]
-// Stream URL: /stream?file=8.csv&speed=5&mode=replay|tail
-// Field boundary: /field?file=8.csv -> data/8.field.json (or data/field.json)
+// Sources:  /sources -> data sources and their movement patterns
+// Stream:   /stream?file=field-a/zigzag.nmea&speed=5&mode=replay|tail
+// Boundary: /field?file=field-a/zigzag.nmea -> data/field-a/field.json
 
 const http = require('http');
 const fs = require('fs');
@@ -62,8 +63,37 @@ function parseGGA(line) {
 
 function resolveDataFile(name) {
   const file = path.resolve(DATA_DIR, name || '');
-  if (!file.startsWith(DATA_DIR + path.sep) || !fs.existsSync(file)) return null;
+  if (!file.startsWith(DATA_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
   return file;
+}
+
+const isLog = (f) => !f.startsWith('.') && !f.endsWith('.json');
+const PATTERN_ORDER = ['serpentine', 'zigzag', 'z-pattern'];
+
+// A data source is either a single log in data/ (e.g. a real recording), or a
+// folder in data/ holding one log per movement pattern plus a field.json.
+// Returns [{id, name, patterns: [{id, file}]}].
+function listSources() {
+  if (!fs.existsSync(DATA_DIR)) return [];
+  return fs.readdirSync(DATA_DIR, { withFileTypes: true })
+    .filter((e) => isLog(e.name))
+    .map((e) => {
+      if (!e.isDirectory()) return { id: e.name, name: e.name, patterns: [{ id: '', file: e.name }] };
+      const dir = path.join(DATA_DIR, e.name);
+      const patterns = fs.readdirSync(dir)
+        .filter(isLog)
+        .map((f) => ({ id: path.parse(f).name, file: `${e.name}/${f}` }))
+        .sort((a, b) => {
+          const ia = PATTERN_ORDER.indexOf(a.id), ib = PATTERN_ORDER.indexOf(b.id);
+          return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.id.localeCompare(b.id);
+        });
+      let name = e.name;
+      try { name = JSON.parse(fs.readFileSync(path.join(dir, 'field.json'), 'utf8')).name || name; } catch {}
+      return { id: e.name, name, patterns };
+    })
+    .filter((s) => s.patterns.length)
+    // simulated multi-pattern sources first, then single recordings
+    .sort((a, b) => (b.patterns.length > 1) - (a.patterns.length > 1) || a.id.localeCompare(b.id));
 }
 
 // Replays the file, pacing fixes by their GNSS timestamps divided by `speed`.
@@ -144,18 +174,18 @@ http
 
     if (url.pathname === '/stream') return handleStream(req, res, url);
 
-    if (url.pathname === '/files') {
-      const files = fs.existsSync(DATA_DIR)
-        ? fs.readdirSync(DATA_DIR).filter((f) => !f.startsWith('.') && !f.endsWith('.json'))
-        : [];
+    if (url.pathname === '/sources') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(files));
+      return res.end(JSON.stringify(listSources()));
     }
 
-    // Predefined field boundary for a log: data/<name>.field.json, else data/field.json.
+    // Predefined field boundary for a log: <dir>/<name>.field.json, else
+    // <dir>/field.json, else data/field.json.
     if (url.pathname === '/field') {
-      const base = path.parse(url.searchParams.get('file') || '').name;
-      const file = resolveDataFile(`${base}.field.json`) || resolveDataFile('field.json');
+      const { dir, name } = path.parse(url.searchParams.get('file') || '');
+      const file = resolveDataFile(path.join(dir, `${name}.field.json`))
+        || resolveDataFile(path.join(dir, 'field.json'))
+        || resolveDataFile('field.json');
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(file ? fs.readFileSync(file) : 'null');
     }

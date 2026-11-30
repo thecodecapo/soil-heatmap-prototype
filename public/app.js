@@ -609,11 +609,42 @@ function setRunning(running, status) {
   $('s-status').textContent = status;
 }
 
+// --- Sources & movement patterns -------------------------------------------
+
+const PATTERN_LABELS = {
+  serpentine: 'Lanes with U-turns (∪∪∪)',
+  zigzag: 'Zigzag (VVV)',
+  'z-pattern': 'Z passes (Z)',
+};
+let sources = [];
+
+const currentSource = () => sources.find((s) => s.id === $('source').value);
+const currentFile = () => {
+  const src = currentSource();
+  return src && (src.patterns.find((p) => p.id === $('pattern').value) || src.patterns[0]).file;
+};
+
+function fillPatterns() {
+  const src = currentSource();
+  const multi = src && src.patterns.length > 1;
+  $('pattern-wrap').hidden = !multi;
+  $('pattern').innerHTML = multi
+    ? src.patterns.map((p) => `<option value="${p.id}">${PATTERN_LABELS[p.id] || p.id}</option>`).join('')
+    : '';
+}
+
+// Switching source or pattern after a run has started replays the new data
+// straight away, so patterns can be compared quickly.
+function restartIfRunning() {
+  if (source || state.fixes.length) start();
+}
+
 async function start() {
   stop();
   reset();
   userMovedMap = false;
-  const file = $('file').value;
+  const file = currentFile();
+  if (!file) return;
   fieldDef = await fetch(`/field?file=${encodeURIComponent(file)}`).then((r) => r.json()).catch(() => null);
   if (fieldDef) {
     const [lat, lon] = fieldDef.boundary[0];
@@ -695,15 +726,26 @@ $('basemap').addEventListener('change', () => {
   if (chosen) chosen.addTo(map);
 });
 
-fetch('/files')
-  .then((r) => r.json())
-  .then((files) => {
-    $('file').innerHTML = files.map((f) => `<option>${f}</option>`).join('');
-    if (!files.length) return ($('empty').textContent = 'No files in data/. Add a sensor log and reload.');
+$('source').addEventListener('change', () => {
+  fillPatterns();
+  restartIfRunning();
+});
+$('pattern').addEventListener('change', restartIfRunning);
 
-    // Shareable links: ?file=fieldA-serpentine.nmea&speed=50&autostart
+fetch('/sources')
+  .then((r) => r.json())
+  .then((list) => {
+    sources = list;
+    $('source').innerHTML = list
+      .map((s) => `<option value="${s.id}">${s.patterns.length > 1 ? s.name : `Recording: ${s.name}`}</option>`)
+      .join('');
+    if (!list.length) return ($('empty').textContent = 'No data in data/. Add a sensor log and reload.');
+
+    // Shareable links: ?source=field-a&pattern=zigzag&speed=50&autostart
     const q = new URLSearchParams(location.search);
-    if (files.includes(q.get('file'))) $('file').value = q.get('file');
+    if (list.some((s) => s.id === q.get('source'))) $('source').value = q.get('source');
+    fillPatterns();
+    if (currentSource().patterns.some((p) => p.id === q.get('pattern'))) $('pattern').value = q.get('pattern');
     if (q.has('speed')) $('speed').value = q.get('speed');
     if (q.has('autostart')) start();
   });

@@ -43,15 +43,18 @@ heatmap on a satellite map**. Blue is low, green is level and red is high.
 
 ## 2. Mock data: three movement patterns
 
-All three files drive over the **same simulated field** (196 × 134 m, 2.6 ha),
+Choose the data source **Field A (simulated)**, then pick a pattern from the
+**Movement pattern** dropdown. Changing the pattern replays straight away.
+
+All patterns drive over the **same simulated field** (196 × 134 m, 2.6 ha),
 placed on real farmland near Anand. Because the ground is the same, you can
 compare how each driving pattern affects the map.
 
-| File | Pattern | How the machine drives | Readings | Driving time |
-|---|---|---|---|---|
-| `fieldA-serpentine.nmea` | ∪∪∪ Lanes | Back and forth, 8 m apart, with U-turns at the ends | 12,154 | 21 min |
-| `fieldA-zigzag.nmea` | VVV Zigzag | Diagonal legs sweeping across the field | 8,427 | 15 min |
-| `fieldA-z-pattern.nmea` | Z Passes | Straight pass, diagonal return, next pass | 18,041 | 31 min |
+| Movement pattern | How the machine drives | Readings | Driving time |
+|---|---|---|---|
+| Lanes with U-turns (∪∪∪) | Back and forth, 8 m apart, with U-turns at the ends | 12,154 | 21 min |
+| Zigzag (VVV) | Diagonal legs sweeping across the field | 8,427 | 15 min |
+| Z passes (Z) | Straight pass, diagonal return, next pass | 18,041 | 31 min |
 
 **The simulated ground** includes:
 - a **high mound** (north-west)
@@ -74,7 +77,9 @@ areas. **Lanes and Z-passes** give the cleanest map. **Zigzag** covers less
 ground, so more of the map is estimated and shows as fainter streaks between
 the legs.
 
-The real recording (`8.csv`) is still included.
+The real recordings (`8.csv`, `sensor_data.txt`) are still available as data
+sources. They have no pattern choice, because they show how the machine
+actually drove.
 
 ---
 
