@@ -1,12 +1,15 @@
 // Streams GNSS sensor logs (NMEA $GPGGA) to the browser over Server-Sent Events.
 // Usage: node server.js [--port 3000] [--data ./data]
 // Sources:  /sources -> data sources and their movement patterns
-// Stream:   /stream?file=field-a/zigzag.nmea&speed=5&mode=replay|tail
+// Fixes:    /fixes?file=field-a/zigzag.nmea -> whole log, for replay with seeking
+// Stream:   /stream?file=...&mode=live&speed=1 -> SSE: play the log at `speed`,
+//           then keep following the file as it grows (mode=tail: follow only)
 // Boundary: /field?file=field-a/zigzag.nmea -> data/field-a/field.json
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => {
@@ -72,13 +75,13 @@ const PATTERN_ORDER = ['serpentine', 'zigzag', 'z-pattern'];
 
 // A data source is either a single log in data/ (e.g. a real recording), or a
 // folder in data/ holding one log per movement pattern plus a field.json.
-// Returns [{id, name, patterns: [{id, file}]}].
+// Returns [{id, name, kind: 'simulated' | 'recorded', patterns: [{id, file}]}].
 function listSources() {
   if (!fs.existsSync(DATA_DIR)) return [];
   return fs.readdirSync(DATA_DIR, { withFileTypes: true })
     .filter((e) => isLog(e.name))
     .map((e) => {
-      if (!e.isDirectory()) return { id: e.name, name: e.name, patterns: [{ id: '', file: e.name }] };
+      if (!e.isDirectory()) return { id: e.name, name: e.name, kind: 'recorded', patterns: [{ id: '', file: e.name }] };
       const dir = path.join(DATA_DIR, e.name);
       const patterns = fs.readdirSync(dir)
         .filter(isLog)
@@ -87,22 +90,26 @@ function listSources() {
           const ia = PATTERN_ORDER.indexOf(a.id), ib = PATTERN_ORDER.indexOf(b.id);
           return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.id.localeCompare(b.id);
         });
-      let name = e.name;
-      try { name = JSON.parse(fs.readFileSync(path.join(dir, 'field.json'), 'utf8')).name || name; } catch {}
-      return { id: e.name, name, patterns };
+      let meta = {};
+      try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'field.json'), 'utf8')); } catch {}
+      return { id: e.name, name: meta.name || e.name, kind: meta.simulated ? 'simulated' : 'recorded', patterns };
     })
     .filter((s) => s.patterns.length)
     // simulated multi-pattern sources first, then single recordings
     .sort((a, b) => (b.patterns.length > 1) - (a.patterns.length > 1) || a.id.localeCompare(b.id));
 }
 
+const readFixes = (file) => fs.readFileSync(file, 'utf8').split(/\r?\n/).map(parseGGA).filter(Boolean);
+
 // Replays the file, pacing fixes by their GNSS timestamps divided by `speed`.
-function streamReplay(file, speed, send, isClosed) {
-  const fixes = fs.readFileSync(file, 'utf8').split(/\r?\n/).map(parseGGA).filter(Boolean);
+// `onDone(bytesRead)` runs at the end instead of sending 'end'.
+function streamReplay(file, speed, send, isClosed, onDone) {
+  const size = fs.statSync(file).size;
+  const fixes = readFixes(file);
   let i = 0;
   const next = () => {
     if (isClosed()) return;
-    if (i >= fixes.length) return send('end', { count: fixes.length });
+    if (i >= fixes.length) return onDone ? onDone(size) : send('end', { count: fixes.length });
     const fix = fixes[i++];
     send('fix', fix);
     const nxt = fixes[i];
@@ -113,9 +120,10 @@ function streamReplay(file, speed, send, isClosed) {
   next();
 }
 
-// Follows a file that another process is appending to (like `tail -f`).
-function streamTail(file, send, isClosed) {
-  let pos = 0;
+// Follows a file that another process is appending to (like `tail -f`),
+// starting at byte `startPos`.
+function streamTail(file, send, isClosed, startPos = 0) {
+  let pos = startPos;
   let partial = '';
   const poll = () => {
     if (isClosed()) return;
@@ -146,7 +154,7 @@ function handleStream(req, res, url) {
     return res.end('Unknown data file');
   }
   const speed = Number(url.searchParams.get('speed') || 1);
-  const mode = url.searchParams.get('mode') === 'tail' ? 'tail' : 'replay';
+  const mode = ['tail', 'live'].includes(url.searchParams.get('mode')) ? url.searchParams.get('mode') : 'replay';
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -160,8 +168,32 @@ function handleStream(req, res, url) {
   };
   send('start', { file: path.basename(file), mode, speed });
 
-  if (mode === 'tail') streamTail(file, send, () => closed);
-  else streamReplay(file, speed, send, () => closed);
+  const isClosed = () => closed;
+  if (mode === 'tail') streamTail(file, send, isClosed);
+  else if (mode === 'live') streamReplay(file, speed, send, isClosed, (pos) => streamTail(file, send, isClosed, pos));
+  else streamReplay(file, speed, send, isClosed);
+}
+
+// Whole log as compact rows [t, lat, lon, h, q, sats, hdop], gzipped when the
+// browser accepts it (the larger simulated runs are ~1.5 MB uncompressed).
+function handleFixes(req, res, url) {
+  const file = resolveDataFile(url.searchParams.get('file'));
+  if (!file) {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    return res.end('Unknown data file');
+  }
+  const rows = readFixes(file).map((f) => [
+    +f.t.toFixed(2), +f.lat.toFixed(9), +f.lon.toFixed(9), +f.h.toFixed(4), f.q, f.sats, f.hdop,
+  ]);
+  const body = JSON.stringify(rows);
+  const headers = { 'Content-Type': 'application/json' };
+  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    headers['Content-Encoding'] = 'gzip';
+    res.writeHead(200, headers);
+    return res.end(zlib.gzipSync(body));
+  }
+  res.writeHead(200, headers);
+  res.end(body);
 }
 
 // --- HTTP -----------------------------------------------------------------
@@ -173,6 +205,7 @@ http
     const url = new URL(req.url, `http://${req.headers.host}`);
 
     if (url.pathname === '/stream') return handleStream(req, res, url);
+    if (url.pathname === '/fixes') return handleFixes(req, res, url);
 
     if (url.pathname === '/sources') {
       res.writeHead(200, { 'Content-Type': 'application/json' });

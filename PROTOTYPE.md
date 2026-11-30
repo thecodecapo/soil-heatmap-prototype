@@ -4,26 +4,63 @@ This prototype reads the GPS sensor log from the field machine as a live stream
 and shows the soil level across the whole field as a **weather-map style
 heatmap on a satellite map**. Blue is low, green is level and red is high.
 
-**Version 3.** Updated after your feedback of 25–27/11/2026:
+**Version 4.** A redesigned interface, building on version 3 (feedback of
+25–27/11/2026):
 - A weather-map style view (smooth gradient over a real map), as in the MSN
   example you shared.
 - Mock data driven in the **three movement patterns** you sketched.
 - **Large sample data**: about 38,600 readings, roughly an hour of driving.
+- **New in version 4:** a cleaner layout with playback controls (pause, rewind,
+  drag along the run), a GPS status indicator, level distribution in hectares,
+  and *Share* / *Export map* buttons.
 
 ---
 
 ## 1. What you see on screen
 
+**Top bar**
+- Field and run name, for example *Fields / Field A, Anand / Lanes with
+  U-turns · 08:00 UTC*.
+- **Share** copies a link that opens this exact run, at this moment.
+- **Export map** downloads the heatmap as an image.
+
+**Second bar**
+- **Data source.**
+- **Pattern**: Lanes, Zigzag or Z passes, for simulated data.
+- **Mode**: *Replay* plays a recorded run with full playback controls. *Live*
+  streams readings from the server in real time, as they would arrive from
+  the machine.
+- On the right: the **GPS status** (*RTK fixed · 32 satellites*, *RTK float ·
+  filtered*, or *No GPS signal*) and the number of readings.
+
+**Map**
+
 | Element | Meaning |
 |---|---|
-| **Satellite map** | The real location. Can be switched to a street map or turned off. |
-| **Coloured overlay** | Soil level compared with the field reference, blended smoothly like a temperature map. |
-| **White outline** | The field boundary, defined before the run. |
-| **Arrow** | The machine, pointing in its direction of travel. |
-| **Thin dark line** | The path driven. It breaks where the signal dropped out. |
+| **Legend card** (top left) | Colour scale from −25 to +25 cm, with keys for measured, estimated and path. |
+| **Coloured overlay** | Soil level compared with the reference. It **grows as the machine drives**: only ground near the path is shown. |
 | **Strong vs faded colour** | Strong = measured (the machine drove there). Faded = estimated from nearby readings. |
-| **▲ / ▼** | The highest and deepest measured points, in cm above or below the reference. |
-| **Hover** | Height, cm above or below the reference, and whether the spot was measured or estimated. |
+| **Arrow** | The machine, pointing in its direction of travel. It turns grey when the GPS signal drops. |
+| **Thin dark line** | The path driven. It breaks where the signal dropped out. |
+| **▲ / ▼ pins** | The highest and deepest measured points. |
+| **Hover card** | Height vs reference, band (with *cut* / *fill*), measured or estimated, elevation, and position in the field. |
+| **Top right** | Satellite (with place and road names), Streets or None. Zoom in, zoom out, fit field. |
+
+**Player** (bottom)
+- Play / pause and **back 30 s**.
+- Elapsed and total time.
+- A **timeline you can click or drag** to jump through the run. Red ticks
+  mark signal dropouts and amber spans mark low-quality GPS.
+- Speeds of 1×, 5×, 20× and 50×.
+
+**Side panel**
+- Field size and run status.
+- **Mapped** share of the field, number of readings, and the reference.
+- **Level distribution**: the share and area (ha or m²) in each colour band.
+- **Extremes**: the highest and deepest points, with their position.
+- **Display settings**: Smooth or Bands colour; Mean, Median or Manual
+  reference; the level band and outer limit; overlay opacity; switches for
+  fading, the path, and RTK-only filtering.
 
 ### Colour scale (−25 to +25 cm)
 
@@ -43,8 +80,8 @@ heatmap on a satellite map**. Blue is low, green is level and red is high.
 
 ## 2. Mock data: three movement patterns
 
-Choose the data source **Field A (simulated)**, then pick a pattern from the
-**Movement pattern** dropdown. Changing the pattern replays straight away.
+Choose the data source **Field A · simulated**, then pick **Lanes**,
+**Zigzag** or **Z passes**. Changing the pattern replays straight away.
 
 All patterns drive over the **same simulated field** (196 × 134 m, 2.6 ha),
 placed on real farmland near Anand. Because the ground is the same, you can

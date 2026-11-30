@@ -1,5 +1,7 @@
 {
-  "name": "Field A (simulated, 196 × 134 m)",
+  "name": "Field A",
+  "place": "Anand",
+  "simulated": true,
   "boundary": [
     [
       22.5709615,

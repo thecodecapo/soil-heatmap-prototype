@@ -199,7 +199,7 @@ const corners = [[0, 0], [0, FIELD_H], [FIELD_W, FIELD_H], [FIELD_W, 0]].map(([x
 });
 fs.writeFileSync(
   path.join(OUT, 'field.json'),
-  JSON.stringify({ name: `Field A (simulated, ${FIELD_W} × ${FIELD_H} m)`, boundary: corners }, null, 2) + '\n'
+  JSON.stringify({ name: 'Field A', place: 'Anand', simulated: true, boundary: corners }, null, 2) + '\n'
 );
 generate('serpentine', serpentine(), 11);
 generate('zigzag', zigzag(), 22);

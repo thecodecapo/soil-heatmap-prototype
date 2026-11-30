@@ -3,128 +3,186 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Soil Heatmap</title>
+  <title>Soil Level Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <h1>Soil level heatmap</h1>
-    <div class="controls">
-      <label>Data source <select id="source"></select></label>
-      <label id="pattern-wrap">Movement pattern <select id="pattern"></select></label>
-      <label>Mode
-        <select id="mode">
-          <option value="replay">Replay</option>
-          <option value="tail">Live (tail file)</option>
-        </select>
-      </label>
-      <label>Speed
-        <select id="speed">
-          <option value="1">1×</option>
-          <option value="5">5×</option>
-          <option value="20" selected>20×</option>
-          <option value="50">50×</option>
-          <option value="100">100×</option>
-          <option value="0">Max</option>
-        </select>
-      </label>
-      <button id="start">Start</button>
-      <button id="stop" disabled>Stop</button>
-    </div>
-  </header>
-
-  <main>
-    <div class="map">
-      <div id="map"></div>
-      <div id="tooltip" hidden></div>
-      <div id="signal" hidden></div>
-      <div id="empty">Pick a file and press Start to stream sensor data.</div>
-    </div>
-
-    <aside>
-      <section>
-        <h2>Soil level vs reference</h2>
-        <div id="gradient" class="gradient"></div>
-        <div id="ticks" class="ticks"></div>
-        <ul id="legend" class="legend"></ul>
-        <p class="muted note">Strong colour = measured. Faded = estimated from nearby readings.<br />
-          ▲ highest point · ▼ deepest point</p>
-      </section>
-
-      <section>
-        <h2>Map settings</h2>
-        <div class="settings">
-          <label>Display
-            <select id="style">
-              <option value="smooth">Smooth gradient</option>
-              <option value="bands">Colour bands</option>
-            </select>
-          </label>
-          <label>Base map
-            <select id="basemap">
-              <option value="satellite">Satellite</option>
-              <option value="streets">Streets</option>
-              <option value="none">None</option>
-            </select>
-          </label>
-          <label>Heatmap opacity <input id="opacity" type="range" min="0.2" max="1" step="0.05" value="0.85" /></label>
-          <label>Reference level
-            <select id="ref-mode">
-              <option value="mean">Mean (Σh / n)</option>
-              <option value="median">Median</option>
-              <option value="manual">Manual</option>
-            </select>
-          </label>
-          <label id="ref-manual-wrap" hidden>Reference height (m)
-            <input id="ref" type="number" step="0.01" />
-          </label>
-          <label>Green band ± (cm) <input id="band-green" type="number" value="5" min="1" max="24" step="1" /></label>
-          <label>Amber / light blue up to ± (cm) <input id="band-outer" type="number" value="12" min="2" max="24" step="1" /></label>
-          <label>Grid cell
-            <select id="cell">
-              <option value="auto" selected>Auto</option>
-              <option value="0.25">0.25 m</option>
-              <option value="0.5">0.5 m</option>
-              <option value="1">1 m</option>
-              <option value="2">2 m</option>
-            </select>
-          </label>
-          <label class="check"><input id="rtk-only" type="checkbox" checked /> RTK fixed readings only</label>
-          <label class="check"><input id="fade" type="checkbox" checked /> Fade estimated areas</label>
-          <label class="check"><input id="show-track" type="checkbox" checked /> Show machine path</label>
+  <div class="app">
+    <header class="bar topbar">
+      <div class="brand">
+        <div class="logo">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M2 5.5c2-1.6 4-1.6 6 0s4 1.6 6 0" /><path d="M2 10.5c2-1.6 4-1.6 6 0s4 1.6 6 0" /></svg>
         </div>
-      </section>
+        <span>Soil Level</span>
+      </div>
+      <div class="divider"></div>
+      <nav class="crumbs">
+        <span>Fields</span><i>/</i><span id="crumb-field">–</span><i>/</i><b id="crumb-run">–</b>
+      </nav>
+      <div class="grow"></div>
+      <button id="share" class="btn">Share</button>
+      <button id="export" class="btn dark">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2v7M4 6.5 7 9.5l3-3M2.5 12h9" /></svg>
+        Export map
+      </button>
+    </header>
 
-      <section>
-        <h2>Field</h2>
-        <dl>
-          <dt>Boundary</dt><dd id="f-name">–</dd>
-          <dt>Field area</dt><dd id="f-area">–</dd>
-          <dt>Measured</dt><dd id="f-measured">–</dd>
-          <dt>Reference</dt><dd id="f-ref">–</dd>
-          <dt>Highest</dt><dd id="f-high">–</dd>
-          <dt>Deepest</dt><dd id="f-deep">–</dd>
-          <dt>Distance driven</dt><dd id="f-dist">–</dd>
-        </dl>
-      </section>
+    <div class="bar toolbar">
+      <label class="field-select">
+        <span class="muted">Data source</span>
+        <select id="source"></select>
+      </label>
+      <div id="pattern-wrap" class="group">
+        <span class="muted">Pattern</span>
+        <div id="patterns" class="seg"></div>
+      </div>
+      <div class="group">
+        <span class="muted">Mode</span>
+        <div id="modes" class="seg"></div>
+      </div>
+      <div class="grow"></div>
+      <div id="gps" class="chip"><span class="dot"></span><span id="gps-label">No data</span></div>
+      <div id="readings-label" class="muted small">0 readings</div>
+    </div>
 
-      <section>
-        <h2>Stream</h2>
-        <dl>
-          <dt>Status</dt><dd id="s-status">Idle</dd>
-          <dt>Readings used</dt><dd id="s-count">0</dd>
-          <dt>Rejected (quality)</dt><dd id="s-rejected">0</dd>
-          <dt>Data gaps</dt><dd id="s-gaps">0</dd>
-          <dt>GNSS time</dt><dd id="s-time">–</dd>
-          <dt>Fix quality</dt><dd id="s-quality">–</dd>
-          <dt>Satellites / HDOP</dt><dd id="s-sats">–</dd>
-          <dt>Speed</dt><dd id="s-speed">–</dd>
-          <dt>Current height</dt><dd id="s-height">–</dd>
-        </dl>
-      </section>
-    </aside>
-  </main>
+    <div class="body">
+      <div class="mapwrap">
+        <div id="map"></div>
+        <div id="empty" class="empty">Loading data…</div>
+
+        <div class="card legend-card">
+          <div class="row-between"><b>Height vs reference</b><span class="faint small">cm</span></div>
+          <div id="legend-gradient" class="legend-gradient"></div>
+          <div id="legend-ticks" class="legend-ticks"></div>
+          <div class="row-between faint xsmall"><span>Low · fill</span><span>Level</span><span>High · cut</span></div>
+          <div class="hr"></div>
+          <div class="keys">
+            <span><i class="key-fill"></i>Measured</span>
+            <span><i class="key-fill faded"></i>Estimated</span>
+            <span><i class="key-line"></i>Path</span>
+          </div>
+        </div>
+
+        <div class="map-tools">
+          <div id="bases" class="seg card-seg"></div>
+          <div class="zoom card">
+            <button id="zoom-in" title="Zoom in"><svg width="14" height="14" viewBox="0 0 14 14" stroke="#15191E" stroke-width="1.6" stroke-linecap="round"><path d="M7 2v10M2 7h10" /></svg></button>
+            <button id="zoom-out" title="Zoom out"><svg width="14" height="14" viewBox="0 0 14 14" stroke="#15191E" stroke-width="1.6" stroke-linecap="round"><path d="M2 7h10" /></svg></button>
+            <button id="zoom-fit" title="Fit field"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#15191E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9" /></svg></button>
+          </div>
+        </div>
+
+        <div id="hover" class="hover-card" hidden>
+          <div class="row-between"><span id="hv-diff" class="hv-diff"></span><span id="hv-tag" class="tag"></span></div>
+          <div class="hv-band"><i id="hv-swatch"></i><span id="hv-band"></span></div>
+          <div class="hr"></div>
+          <div class="row-between small"><span class="muted">Elevation</span><b id="hv-elev"></b></div>
+          <div class="row-between small"><span class="muted">Position</span><b id="hv-pos"></b></div>
+        </div>
+
+        <div id="toast" class="toast" hidden></div>
+
+        <div class="card player">
+          <button id="back30" class="round" title="Back 30 s">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#15191E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a5 5 0 1 0 1.6-3.7" /><path d="M3 2.5v3h3" /></svg>
+          </button>
+          <button id="play" class="round play" title="Play / pause">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="#fff"><path id="play-icon" d="M4.5 2.2v11.6L13.5 8z" /></svg>
+          </button>
+          <div class="clock">
+            <span class="time"><span id="elapsed">0:00</span> <span class="faint normal">/ <span id="total">0:00</span></span></span>
+            <span id="status-label" class="muted xsmall">–</span>
+          </div>
+          <div class="timeline-wrap">
+            <div id="timeline" class="timeline">
+              <div class="tl-track"></div>
+              <div id="tl-progress" class="tl-progress"></div>
+              <div id="tl-marks"></div>
+              <div id="tl-knob" class="tl-knob"></div>
+            </div>
+            <div class="tl-legend faint xsmall">
+              <span><i class="mark-drop"></i><span>Signal dropout (<span id="drop-count">0</span>)</span></span>
+              <span><i class="mark-lowq"></i><span>Low-quality GPS<span id="lowq-filtered">, filtered</span> (<span id="lowq-count">0</span>)</span></span>
+            </div>
+          </div>
+          <div id="speeds" class="seg"></div>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <section>
+          <div class="row-between top">
+            <div class="col">
+              <span id="p-title" class="p-title">–</span>
+              <span id="p-sub" class="muted">–</span>
+            </div>
+            <span id="status-chip" class="chip small">Idle</span>
+          </div>
+          <div class="tiles">
+            <div class="tile"><span class="muted xsmall">Mapped</span><b id="t-mapped">0%</b></div>
+            <div class="tile"><span class="muted xsmall">Readings</span><b id="t-readings">0</b></div>
+            <div class="tile"><span class="muted xsmall">Reference</span><b id="t-ref">Mean</b></div>
+          </div>
+        </section>
+
+        <section>
+          <div class="row-between baseline"><b class="h">Level distribution</b><span class="faint small">of mapped area</span></div>
+          <div id="dist-bar" class="dist-bar"></div>
+          <div id="dist-rows"></div>
+        </section>
+
+        <section>
+          <b class="h">Extremes</b>
+          <div class="extremes">
+            <div class="extreme-card">
+              <span class="muted small"><svg width="10" height="9" viewBox="0 0 10 9"><path d="M5 0 10 9H0z" fill="#C4262E" /></svg>Highest</span>
+              <span id="x-high" class="x-val">—</span>
+              <span id="x-high-pos" class="faint small">Not yet measured</span>
+            </div>
+            <div class="extreme-card">
+              <span class="muted small"><svg width="10" height="9" viewBox="0 0 10 9"><path d="M5 9 10 0H0z" fill="#1F3F8F" /></svg>Deepest</span>
+              <span id="x-low" class="x-val">—</span>
+              <span id="x-low-pos" class="faint small">Not yet measured</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="display">
+          <b class="h">Display</b>
+          <div class="row-between"><span class="muted">Colour</span><div id="displays" class="seg sm"></div></div>
+          <div class="col gap8">
+            <div class="row-between"><span class="muted">Reference level</span><div id="refs" class="seg sm"></div></div>
+            <div id="manual-row" class="manual" hidden>
+              <span class="muted small">Target elevation</span>
+              <div class="row gap8">
+                <button id="manual-down" class="mini">−</button>
+                <b id="manual-label" class="manual-label">–</b>
+                <button id="manual-up" class="mini">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="row-between">
+            <div class="col"><span class="muted">Level band</span><span class="faint xsmall">Counts as level (green)</span></div>
+            <div class="stepper"><button id="band-down">−</button><b id="band-label">± 5 cm</b><button id="band-up">+</button></div>
+          </div>
+          <div class="row-between">
+            <div class="col"><span class="muted">Outer limit</span><span class="faint xsmall">Slightly high / low up to</span></div>
+            <div class="stepper"><button id="outer-down">−</button><b id="outer-label">± 12 cm</b><button id="outer-up">+</button></div>
+          </div>
+          <div class="row-between">
+            <span class="muted">Overlay opacity</span>
+            <div class="row gap10"><input id="opacity" type="range" min="20" max="100" value="88" /><b id="opacity-label" class="opacity-label">88%</b></div>
+          </div>
+          <div class="hr"></div>
+          <div id="toggles" class="col gap16"></div>
+          <div id="footnote" class="faint xsmall footnote"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="app.js"></script>

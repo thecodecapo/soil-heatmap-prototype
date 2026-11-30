@@ -8,13 +8,17 @@ heatmap of soil height over a predefined field on a satellite base map. See
 
     npm start            # http://localhost:3000
 
-Pick a **data source** (and, for simulated sources, a **movement pattern**),
-then press **Start**. Changing either replays straight away.
+Pick a **data source** (and, for simulated sources, a **pattern**).
 
-- **Replay** plays the file back at its recorded timing (1× – 100×, max).
-- **Live (tail file)** follows a file that is still being written, like `tail -f`.
+- **Replay** loads the whole log (`/fixes`) and plays it back in the browser.
+  It supports pause, back 30 s, timeline scrubbing and 1×–50× speed.
+- **Live** subscribes to `/stream?mode=live`. The server plays the log at real
+  time over Server-Sent Events, then keeps following the file as it grows
+  (`mode=tail` follows without the initial playback).
 
-Shareable link that starts on its own: `/?source=field-a&pattern=zigzag&speed=50&autostart`
+Shareable link (the **Share** button builds one):
+`/?source=field-a&pattern=zigzag&mode=replay&speed=50&t=600`. Here `t` is
+seconds into the run.
 
 ## Data
 
@@ -36,18 +40,26 @@ Field boundary format: a polygon of `[lat, lon]` points in decimal degrees.
 
 ## How it works
 
-- `server.js` (Node, no dependencies) finds `$GPGGA` sentences in each line
-  (timestamp prefixes and other sentences are ignored) and pushes
-  `{t, lat, lon, h, q, sats, hdop}` to the browser over Server-Sent Events.
+- `server.js` (Node, no dependencies):
+  - finds `$GPGGA` sentences in each line; timestamp prefixes and other
+    sentences are ignored
+  - `/sources` lists data sources and their patterns
+  - `/fixes` returns a whole log as compact gzipped rows
+  - `/stream` sends readings over Server-Sent Events
 - `public/app.js` (Leaflet from cdnjs):
   - averages height into grid cells
   - fills empty cells by push-pull (pyramid down-sampling, then bilinear
     up-sampling into the gaps)
-  - fades estimated cells by chamfer distance to the nearest measured cell
+  - shows estimated ground only within `revealDistance()` of a reading, and
+    fades it by chamfer distance
   - blurs for display and colours on a −25…+25 cm scale anchored on the
     client's bands
   - renders the result as an image overlay
-- Base maps: Esri World Imagery (capped at native z18, because rural tiles
-  stop there) and OpenStreetMap.
-- Readings more than 1 s apart count as a gap. After 2 s without data a
-  "No data" banner shows. By default only RTK fixed (`q = 4`) readings are used.
+- The UI follows the "Soil Level Map UI Redesign" reference. It uses a light
+  theme, Public Sans, and floating map cards.
+- Base maps:
+  - Esri World Imagery with Esri reference labels, capped at native z18
+    because rural tiles stop there
+  - OpenStreetMap
+- Readings more than 1 s apart count as a dropout. By default only RTK fixed
+  (`q = 4`) readings are used.
